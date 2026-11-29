@@ -98,6 +98,10 @@ def clean_error(exc):
     if "sign in to confirm" in low or "confirm you're not a bot" in low or "confirm you’re not a bot" in low:
         msg = ("YouTube is asking for bot verification from this server, so this link "
                "can't be downloaded from here right now. Try another link or try again later.")
+    elif "403" in low and "forbidden" in low:
+        msg = ("The website refused the request from this server (HTTP 403 Forbidden). Many sites block "
+               "cloud/server IP addresses, so this link can't be downloaded from here. "
+               "Try another link, or run the app on your own PC.")
     elif "ffmpeg" in low and ("not found" in low or "not installed" in low):
         msg = "FFmpeg is not installed on the server (needed for merging / audio conversion)."
     elif "private video" in low or "video unavailable" in low:
@@ -113,7 +117,27 @@ def safe_name(text, default="playlist"):
 
 
 # ------------------------------------------------------------ yt-dlp job
-def build_opts(job_id, job_dir, media_type, fmt, is_playlist):
+class JobLogger:
+    """Collects yt-dlp errors. With ignoreerrors (playlists) failures are not raised,
+    so this is how we still show the real reason when nothing could be downloaded."""
+
+    def __init__(self):
+        self.errors = []
+
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        self.errors.append(str(msg))
+
+
+def build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger):
     def progress_hook(d):
         info = d.get("info_dict") or {}
         if d.get("status") == "downloading":
@@ -154,6 +178,7 @@ def build_opts(job_id, job_dir, media_type, fmt, is_playlist):
         "concurrent_fragment_downloads": 4,
         "progress_hooks": [progress_hook],
         "postprocessor_hooks": [pp_hook],
+        "logger": logger,
     }
     if is_playlist:
         opts["playlistend"] = MAX_PLAYLIST_ITEMS
@@ -180,15 +205,17 @@ def build_opts(job_id, job_dir, media_type, fmt, is_playlist):
 
 def run_job(job_id, url, media_type, fmt, is_playlist):
     job_dir = DOWNLOAD_DIR / job_id
+    logger = JobLogger()
     try:
         job_dir.mkdir(parents=True, exist_ok=True)
-        with yt_dlp.YoutubeDL(build_opts(job_id, job_dir, media_type, fmt, is_playlist)) as ydl:
+        with yt_dlp.YoutubeDL(build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger)) as ydl:
             info = ydl.extract_info(url, download=True)
 
         files = sorted(p for p in job_dir.iterdir()
                        if p.is_file() and p.suffix.lower() not in JUNK_SUFFIXES and p.suffix.lower() != ".zip")
         if not files:
-            raise RuntimeError("Nothing was downloaded (the items may be unavailable or restricted).")
+            raise RuntimeError(logger.errors[-1] if logger.errors else
+                               "Nothing was downloaded (the items may be unavailable or restricted).")
 
         update_job(job_id, status="processing")
         if len(files) > 1:

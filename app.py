@@ -420,6 +420,10 @@ def startup_cleanup():
 
 
 startup_cleanup()
+try:
+    os.chdir(DOWNLOAD_DIR)  # libraries sometimes write temp files to the working dir; keep that writable
+except OSError:
+    pass
 threading.Thread(target=cleanup_loop, daemon=True).start()
 print("[cyber-x] yt-dlp", getattr(getattr(yt_dlp, "version", None), "__version__", "?"),
       "| password:", "ON" if ACCESS_PASSWORD else "off", "| rate limit/min:", RATE_LIMIT_PER_MIN, flush=True)

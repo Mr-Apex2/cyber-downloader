@@ -8,7 +8,9 @@ RUN apt-get update \
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 
 # run as a normal user, not root
-RUN useradd --create-home --uid 10001 app
+RUN useradd --create-home --uid 10001 app \
+    && mkdir -p /app /tmp/downloads \
+    && chown app:app /app /tmp/downloads
 WORKDIR /app
 
 COPY requirements.txt .

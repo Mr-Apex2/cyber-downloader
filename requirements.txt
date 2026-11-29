@@ -1,3 +1,8 @@
-Flask>=3.1,<4
-gunicorn>=23,<24
-yt-dlp[default]
+# Security floors (checked Nov 2026):
+#  - gunicorn 26+  : fixes HTTP request-smuggling issues present in <= 25.x
+#  - Werkzeug 3.1.6+, Flask 3.1.3+ : fix 2025/2026 CVEs
+#  - yt-dlp 2026.10.26+ : includes the CVE-2026-50023 / 50574 / 55404 fixes and recent site fixes
+Flask>=3.1.3,<4
+Werkzeug>=3.1.6,<4
+gunicorn>=26,<27
+yt-dlp[default]>=2026.10.26

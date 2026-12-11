@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CYBER-X-DOWNLODER</title>
+    <title>CYBER-X | Rotating Neon Downloader</title>
     <style>
         :root {
             --neon-red: #ff0055;
@@ -290,6 +290,86 @@
         @media (prefers-reduced-motion: reduce) {
             .xmas-tree .lt { animation: none; }
         }
+
+        @keyframes cookieIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+        /* ===== Cookie consent banner + settings (added) ===== */
+        .cx-banner {
+            position: fixed; left: 50%; bottom: 18px; z-index: 60;
+            width: min(560px, calc(100% - 24px)); box-sizing: border-box;
+            transform: translate(-50%, 26px); opacity: 0; pointer-events: none; transition: 0.35s ease;
+            display: flex; gap: 14px; align-items: flex-start; text-align: left;
+            padding: 16px 44px 16px 16px;
+            background: rgba(10, 10, 16, 0.94); backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 0, 85, 0.45); border-radius: 14px; color: #e4e4f0;
+            box-shadow: 0 0 24px rgba(255, 0, 85, 0.25), 0 10px 40px rgba(0, 0, 0, 0.6);
+        }
+        .cx-banner.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+        .cx-icon { flex: 0 0 36px; width: 36px; height: 36px; color: #c8c8d8; margin-top: 2px; }
+        .cx-icon .chip { fill: #ff77a9; stroke: none; }
+        .cx-body { flex: 1; min-width: 0; }
+        .cx-text { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #e4e4f0; }
+        .cx-text a, .cx-fine a { color: #ff77a9; text-decoration: none; font-weight: 600; }
+        .cx-text a:hover, .cx-fine a:hover { text-decoration: underline; }
+        .cx-actions { display: flex; gap: 10px; }
+        .cx-btn {
+            flex: 1; padding: 11px 10px; background: transparent; color: #fff; cursor: pointer;
+            border: 1.5px solid rgba(255, 255, 255, 0.85); border-radius: 8px;
+            font: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: 0.3px; transition: 0.25s;
+        }
+        .cx-btn:hover { border-color: var(--neon-red); box-shadow: 0 0 12px var(--neon-glow); }
+        .cx-btn.primary { background: linear-gradient(135deg, #ff0055, #cc0044); border-color: var(--neon-red); box-shadow: 0 0 12px var(--neon-glow); }
+        .cx-btn.primary:hover { background: linear-gradient(135deg, #ff1a66, #e6004c); box-shadow: 0 0 20px var(--neon-red); }
+        .cx-x {
+            position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; padding: 0;
+            background: transparent; border: none; color: #c8c8d8; font-size: 18px; line-height: 1; cursor: pointer; border-radius: 6px;
+        }
+        .cx-x:hover { color: #fff; background: rgba(255, 0, 85, 0.2); }
+
+        .cx-overlay {
+            position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center;
+            padding: 14px; box-sizing: border-box; background: rgba(2, 2, 8, 0.72); backdrop-filter: blur(4px);
+        }
+        .cx-overlay.open { display: flex; animation: cookieIn 0.2s ease; }
+        .cx-dialog {
+            position: relative; width: 100%; max-width: 460px; max-height: 88vh; overflow-y: auto; box-sizing: border-box;
+            padding: 24px 22px 20px; text-align: left; color: #e4e4f0;
+            background: rgba(10, 10, 16, 0.97); border: 1px solid rgba(255, 0, 85, 0.5); border-radius: 16px;
+            box-shadow: 0 0 30px rgba(255, 0, 85, 0.28), 0 14px 50px rgba(0, 0, 0, 0.7);
+        }
+        .cx-dialog h2 { margin: 0 0 10px; font-size: 18px; letter-spacing: 1px; text-shadow: 0 0 10px var(--neon-red); }
+        .cx-dialog p { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: #c8c8d8; }
+        .cx-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 14px;
+            padding: 12px 13px; margin-bottom: 10px; border-radius: 10px;
+            background: rgba(255, 0, 85, 0.05); border: 1px solid rgba(255, 0, 85, 0.22);
+        }
+        .cx-row b { display: block; font-size: 13.5px; color: #fff; margin-bottom: 3px; }
+        .cx-row small { display: block; font-size: 12px; line-height: 1.45; color: #a0a0b8; }
+        .cx-pill { flex: 0 0 auto; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 20px; color: #ff77a9; border: 1px solid rgba(255, 0, 85, 0.45); white-space: nowrap; }
+        .cx-pill.off { color: #8a8aa0; border-color: rgba(255, 255, 255, 0.2); }
+        .cx-fine { margin: 14px 0 16px; padding-left: 18px; font-size: 12px; line-height: 1.6; color: #a0a0b8; }
+        .cx-fine li::marker { color: var(--neon-red); }
+        .cx-fine b { color: #e4e4f0; }
+        .cx-switch { position: relative; display: inline-block; flex: 0 0 auto; width: 44px; height: 24px; margin: 0; cursor: pointer; }
+        .cx-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+        .cx-slider { position: absolute; inset: 0; border-radius: 24px; background: #2a2a38; border: 1px solid rgba(255, 255, 255, 0.15); transition: 0.25s; }
+        .cx-slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 2px; border-radius: 50%; background: #c8c8d8; transition: 0.25s; }
+        .cx-switch input:checked + .cx-slider { background: linear-gradient(135deg, #ff0055, #cc0044); border-color: var(--neon-red); box-shadow: 0 0 10px var(--neon-glow); }
+        .cx-switch input:checked + .cx-slider::before { transform: translateX(20px); background: #fff; }
+        .cx-switch input:focus-visible + .cx-slider, .cx-btn:focus-visible, .cx-x:focus-visible { outline: 2px solid #ff77a9; outline-offset: 2px; }
+        .cx-save { width: 100%; flex: none; margin-top: 6px; }
+        .cx-footer { margin-top: 18px; font-size: 11.5px; }
+        .cx-footer a { color: #7d7d95; text-decoration: none; }
+        .cx-footer a:hover { color: #ff77a9; text-decoration: underline; }
+
+        @media (max-width: 480px) {
+            .cx-banner { bottom: 10px; padding: 14px 40px 14px 14px; gap: 10px; }
+            .cx-icon { flex-basis: 28px; width: 28px; height: 28px; }
+            .cx-text { font-size: 13px; }
+            .cx-actions { flex-direction: column; }
+        }
+        @media (prefers-reduced-motion: reduce) { .cx-banner, .cx-overlay.open { transition: none; animation: none; } }
     </style>
 </head>
 <body>
@@ -521,7 +601,7 @@
             </select>
         </div>
 
-        <div class="checkbox-group" onclick="document.getElementById('playlistCheck').click()">
+        <div class="checkbox-group" onclick="if (event.target.tagName !== 'LABEL') document.getElementById('playlistCheck').click()">
             <input type="checkbox" id="playlistCheck" onclick="event.stopPropagation()">
             <label for="playlistCheck" style="margin-bottom:0; cursor:pointer;">Download as full Playlist (Get ZIP archive)</label>
         </div>
@@ -539,6 +619,7 @@
         </div>
 
         <div id="status"></div>
+        <div class="cx-footer"><a href="#" id="cxOpenSettings">🍪 Cookie settings</a></div>
     </div>
 </div>
 
@@ -583,6 +664,7 @@
             statusDiv.innerHTML = '<span style="color:#ff4757;">Please enter a valid URL!</span>';
             return;
         }
+
 
         btn.disabled = true;
         btn.innerText = 'PROCESSING...';
@@ -658,9 +740,7 @@
     }
 </script>
 
-
-
-
+    
 <script>
 /* Falling snow (added) */
 (function () {
@@ -703,6 +783,76 @@
     }
     window.addEventListener('resize', resize);
     resize(); draw();
+})();
+</script>
+<div class="cx-banner" id="cxBanner" role="region" aria-label="Cookie notice">
+    <svg class="cx-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2.5a9.5 9.5 0 1 0 9.5 9.5 4 4 0 0 1-4.6-4.6 4 4 0 0 1-4.9-4.9z"/>
+        <circle class="chip" cx="8.3" cy="9" r="1.1"/><circle class="chip" cx="12.4" cy="13.2" r="1.1"/>
+        <circle class="chip" cx="8.6" cy="15.6" r="1.1"/><circle class="chip" cx="15.8" cy="17" r="1.1"/>
+    </svg>
+    <div class="cx-body">
+        <p class="cx-text">This site doesn’t use tracking or advertising cookies. We only remember on this device that you’ve seen this notice. Learn more in our <a href="#" id="cxNoticeLink">Cookie Notice</a>.</p>
+        <div class="cx-actions">
+            <button type="button" class="cx-btn" id="cxCustomize">Customize Cookies</button>
+            <button type="button" class="cx-btn primary" id="cxOk">Ok</button>
+        </div>
+    </div>
+    <button type="button" class="cx-x" id="cxClose" aria-label="Close cookie notice">✕</button>
+</div>
+
+<div class="cx-overlay" id="cxModal" aria-hidden="true">
+    <div class="cx-dialog" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
+        <button type="button" class="cx-x" id="cxModalClose" aria-label="Close">✕</button>
+        <h2 id="cxTitle">🍪 Cookie Notice</h2>
+        <p>Short version: this site has no analytics, advertising or tracking cookies, and loads nothing from third parties. Here’s exactly what it stores.</p>
+
+        <div class="cx-row">
+            <div><b>Essential</b><small>Remembers that you’ve seen this notice (browser storage, not a cookie). It never leaves your device.</small></div>
+            <span class="cx-pill">Always on</span>
+        </div>
+        <div class="cx-row">
+            <div><b>Analytics &amp; advertising</b><small>Not used on this site.</small></div>
+            <span class="cx-pill off">Not used</span>
+        </div>
+
+        <button type="button" class="cx-btn primary cx-save" id="cxSave">Done</button>
+    </div>
+</div>
+
+<script>
+/* Cookie consent banner + settings (added) */
+(function () {
+    var KEY = 'cyberx_cookie_prefs';
+    var $ = function (id) { return document.getElementById(id); };
+    var banner = $('cxBanner'), modal = $('cxModal');
+    if (!banner || !modal) return;
+    var lastFocus = null;
+
+    function seen() { try { return localStorage.getItem(KEY) !== null; } catch (e) { return false; } }
+    function remember() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1 })); } catch (e) {} }
+    function hideBanner() { banner.classList.remove('show'); }
+    function openModal(opener) {
+        lastFocus = opener || null;
+        modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false');
+        $('cxSave').focus();
+    }
+    function closeModal() {
+        modal.classList.remove('open'); modal.setAttribute('aria-hidden', 'true');
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    if (!seen()) setTimeout(function () { banner.classList.add('show'); }, 700);
+
+    $('cxOk').addEventListener('click', function () { remember(); hideBanner(); });
+    $('cxClose').addEventListener('click', hideBanner);          // dismiss for this visit only
+    $('cxCustomize').addEventListener('click', function () { openModal($('cxCustomize')); });
+    $('cxNoticeLink').addEventListener('click', function (e) { e.preventDefault(); openModal($('cxNoticeLink')); });
+    $('cxOpenSettings').addEventListener('click', function (e) { e.preventDefault(); openModal($('cxOpenSettings')); });
+    $('cxModalClose').addEventListener('click', closeModal);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open')) closeModal(); });
+    $('cxSave').addEventListener('click', function () { remember(); hideBanner(); closeModal(); });
 })();
 </script>
 </body>

@@ -17,6 +17,10 @@ Optional environment variables
   MAX_JOB_SIZE_MB     total per job (default 4096)      JOB_TTL_SECONDS (default 3600)
   DOWNLOAD_DIR        where files are stored (default /tmp/downloads)
 
+Optional per-download cookies (the user's OWN cookies.txt, uploaded with explicit consent):
+used once for that single job, only the cookies that belong to the site being downloaded are
+kept, stored with 0600 permissions outside the job folder and deleted as soon as the job ends.
+
 Use only media you own or have permission to download. DRM-protected services
 (e.g. Spotify) are not supported and this code does not bypass DRM, sign-in or bot checks.
 """
@@ -58,6 +62,7 @@ def env_domains(name):
 
 
 DOWNLOAD_DIR = Path(os.environ.get("DOWNLOAD_DIR", "/tmp/downloads"))
+COOKIE_DIR = DOWNLOAD_DIR / ".cookies"
 MAX_ACTIVE_JOBS = env_int("MAX_ACTIVE_JOBS", 2)
 MAX_PLAYLIST_ITEMS = env_int("MAX_PLAYLIST_ITEMS", 100)
 JOB_TTL = env_int("JOB_TTL_SECONDS", 3600)
@@ -72,6 +77,19 @@ ALLOWED_DOMAINS = env_domains("ALLOWED_DOMAINS")
 # DRM-protected music service: its audio is encrypted, so it can't be downloaded.
 SPOTIFY_DOMAINS = {"spotify.com", "spotify.link", "spoti.fi", "scdn.co"}
 
+COOKIE_MAX_BYTES = 512 * 1024
+COOKIE_MAX_LINES = 300
+# sign-in cookies for these sites live on more than one domain
+COOKIE_FAMILIES = {
+    "youtube.com": {"youtube.com", "google.com"},
+    "youtu.be": {"youtube.com", "google.com"},
+    "youtube-nocookie.com": {"youtube.com", "google.com"},
+    "fb.watch": {"facebook.com"},
+    "fb.com": {"facebook.com"},
+    "instagr.am": {"instagram.com"},
+    "t.co": {"x.com", "twitter.com"},
+}
+
 VIDEO_HEIGHTS = {"best", "2160", "1440", "1080", "720", "480"}
 AUDIO_CODECS = {"mp3", "m4a", "wav", "flac"}
 JUNK_SUFFIXES = {".part", ".ytdl", ".temp", ".tmp", ".json", ".jpg", ".jpeg", ".png",
@@ -85,7 +103,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 32 * 1024  # request bodies are tiny JSON
+app.config["MAX_CONTENT_LENGTH"] = 1536 * 1024  # small JSON (+ an optional cookies.txt up to 512 KB)
 # Railway sits behind one reverse proxy: trust exactly one X-Forwarded-* hop.
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
@@ -166,17 +184,23 @@ def validate_url(url):
     return None
 
 
-def clean_error(exc):
+def clean_error(exc, used_cookies=False):
     msg = ANSI_RE.sub("", str(exc)).strip()
     msg = re.sub(r"^(ERROR:\s*)+", "", msg)
     low = msg.lower()
     if "sign in to confirm" in low or "not a bot" in low:
-        msg = ("YouTube is asking for bot verification from this server, so this link "
-               "can't be downloaded from here right now. Try another link or try again later.")
+        if used_cookies:
+            msg = ("YouTube still asked for verification even with your cookies. Export a fresh cookies.txt "
+                   "(private-window method) and try again. If it keeps failing, YouTube is blocking this "
+                   "server's IP address, which cookies can't fix.")
+        else:
+            msg = ("YouTube is asking for bot verification from this server, so this link can't be "
+                   "downloaded from here right now. Try another link or try again later.")
     elif "403" in low and "forbidden" in low:
         msg = ("The website refused the request from this server (HTTP 403 Forbidden). Many sites block "
-               "cloud/server IP addresses, so this link can't be downloaded from here. "
-               "Try another link, or run the app on your own PC.")
+               "cloud/server IP addresses, so this link can't be downloaded from here"
+               + (", even with your cookies" if used_cookies else "")
+               + ". Try another link, or run the app on your own PC.")
     elif re.search(r"\bdrm\b", low):
         msg = "This content is DRM-protected and can't be downloaded."
     elif "unsupported url" in low:
@@ -188,7 +212,7 @@ def clean_error(exc):
     elif re.search(r"\bage\b", low) and ("verif" in low or "restricted" in low or "confirm" in low):
         msg = "This content needs age verification or sign-in, which this server can't do."
     elif "login" in low or "sign in" in low or "members-only" in low or "premium" in low:
-        msg = "This content requires an account / login, which this server can't do."
+        msg = "This content requires you to be signed in, which this server can't do."
     elif "not available in your country" in low or "geo" in low and "restrict" in low:
         msg = "This content isn't available in the server's region."
     elif "unable to extract" in low:
@@ -222,6 +246,56 @@ def collect_files(job_dir):
                   if p.is_file() and p.suffix.lower() not in JUNK_SUFFIXES and p.suffix.lower() != ".zip")
 
 
+# ---------------------------------------------------------------- cookies
+def prepare_cookies(raw, host):
+    """Validate an uploaded Netscape cookies.txt and keep ONLY the cookies that belong to
+    the website being downloaded. Returns the cleaned file text; raises ValueError."""
+    if len(raw.encode("utf-8", "ignore")) > COOKIE_MAX_BYTES:
+        raise ValueError("The cookies file is too large (max 512 KB).")
+    extra = set()
+    for site, domains in COOKIE_FAMILIES.items():
+        if host_matches(host, {site}):
+            extra |= domains
+    kept = []
+    for line in raw.splitlines():
+        if not line.strip() or (line.startswith("#") and not line.startswith("#HttpOnly_")):
+            continue  # blank lines and comments
+        fields = line.split("\t")
+        if len(fields) != 7:
+            continue
+        domain, subdomains, path, secure, expiry, name, value = fields
+        if domain.startswith("#HttpOnly_"):
+            domain = domain[len("#HttpOnly_"):]
+        domain = domain.lower().lstrip(".")
+        if not re.fullmatch(r"[a-z0-9.-]+", domain) or "." not in domain:
+            continue
+        if subdomains.upper() not in ("TRUE", "FALSE") or secure.upper() not in ("TRUE", "FALSE"):
+            continue
+        if not path.startswith("/") or not re.fullmatch(r"\d{1,15}", expiry) or not name:
+            continue
+        if any(ord(ch) < 32 for ch in name + value + path):
+            continue
+        if not (host == domain or host.endswith("." + domain) or domain in extra):
+            continue  # a cookie for some other website: never kept
+        kept.append("\t".join(fields))
+        if len(kept) >= COOKIE_MAX_LINES:
+            break
+    if not kept:
+        raise ValueError("That cookies file has no cookies for this website. Export your cookies "
+                         "while signed in to the site you want to download from.")
+    return "# Netscape HTTP Cookie File\n" + "\n".join(kept) + "\n"
+
+
+def write_cookie_file(job_id, text):
+    COOKIE_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(COOKIE_DIR, 0o700)
+    path = COOKIE_DIR / f"{job_id}.txt"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
 # ------------------------------------------------------------ yt-dlp job
 class JobLogger:
     """Collects yt-dlp errors. With ignoreerrors (playlists) failures are not raised,
@@ -251,7 +325,8 @@ class JobLogger:
         self.errors.append(str(msg))
 
 
-def build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger, thumbs=True, format_override=None):
+def build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger, thumbs=True, format_override=None,
+               cookiefile=None):
     def progress_hook(d):
         info = d.get("info_dict") or {}
         if d.get("status") == "downloading":
@@ -304,6 +379,8 @@ def build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger, thumbs=Tru
         "postprocessor_hooks": [pp_hook],
         "logger": logger,
     }
+    if cookiefile:
+        opts["cookiefile"] = str(cookiefile)
     if is_playlist:
         opts["playlistend"] = MAX_PLAYLIST_ITEMS
         opts["ignoreerrors"] = "only_download"  # skip unavailable items, keep going
@@ -340,7 +417,7 @@ def retryable(media_type, text):
     return "format is not available" in low
 
 
-def run_job(job_id, url, media_type, fmt, is_playlist):
+def run_job(job_id, url, media_type, fmt, is_playlist, cookie_path=None):
     job_dir = DOWNLOAD_DIR / job_id
     logger = JobLogger()
     # second attempt = safer settings (plain "best" file / no cover-art embedding)
@@ -355,7 +432,8 @@ def run_job(job_id, url, media_type, fmt, is_playlist):
             job_dir.mkdir(parents=True, exist_ok=True)
             update_job(job_id, _files_done=0)
             try:
-                with yt_dlp.YoutubeDL(build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger, **extra)) as ydl:
+                with yt_dlp.YoutubeDL(build_opts(job_id, job_dir, media_type, fmt, is_playlist, logger,
+                                          cookiefile=cookie_path, **extra)) as ydl:
                     info = ydl.extract_info(url, download=True)
             except Exception as exc:  # noqa: BLE001
                 if logger.abort:
@@ -387,8 +465,11 @@ def run_job(job_id, url, media_type, fmt, is_playlist):
 
         update_job(job_id, status="completed", progress=100.0, path=str(final), filename=final.name)
     except Exception as exc:  # noqa: BLE001 - report any failure to the UI
-        update_job(job_id, status="error", error=clean_error(exc))
+        update_job(job_id, status="error", error=clean_error(exc, used_cookies=bool(cookie_path)))
         shutil.rmtree(job_dir, ignore_errors=True)
+    finally:
+        if cookie_path:  # the user's cookies never outlive the job
+            Path(cookie_path).unlink(missing_ok=True)
 
 
 # ----------------------------------------------------------------- cleanup
@@ -420,6 +501,7 @@ def startup_cleanup():
 
 
 startup_cleanup()
+shutil.rmtree(COOKIE_DIR, ignore_errors=True)  # leftovers of a crashed job
 try:
     os.chdir(DOWNLOAD_DIR)  # libraries sometimes write temp files to the working dir; keep that writable
 except OSError:
@@ -526,6 +608,12 @@ def api_download():
         return json_error("Invalid request.", 400)
     url, fmt = url.strip(), fmt.strip()
 
+    cookies_raw = data.get("cookies")
+    if cookies_raw is not None and not isinstance(cookies_raw, str):
+        return json_error("Invalid request.", 400)
+    if cookies_raw and data.get("cookies_consent") is not True:
+        return json_error("Please give permission before your cookies can be used.", 400)
+
     if rate_limited(request.remote_addr or "unknown"):
         return json_error("Too many requests. Please wait a minute and try again.", 429)
 
@@ -541,6 +629,14 @@ def api_download():
     else:
         return json_error("Unsupported media type.", 400)
 
+    cookies_text = None
+    if cookies_raw:
+        try:
+            cookies_text = prepare_cookies(cookies_raw, (urlparse(url).hostname or "").lower().rstrip("."))
+        except ValueError as exc:
+            return json_error(str(exc), 400)
+    del cookies_raw, data  # don't hold on to the raw upload
+
     if shutil.disk_usage(DOWNLOAD_DIR).free < MIN_FREE_DISK_MB * 1024 * 1024:
         return json_error("Server storage is almost full. Please try again later.", 503)
 
@@ -553,7 +649,15 @@ def api_download():
                         "path": None, "filename": None, "error": None,
                         "_files_done": 0, "_size_check": 0.0, "created": now(), "updated": now()}
 
-    threading.Thread(target=run_job, args=(job_id, url, media_type, fmt, is_playlist),
+    cookie_path = None
+    if cookies_text:
+        try:
+            cookie_path = write_cookie_file(job_id, cookies_text)
+        except OSError:
+            with LOCK:
+                JOBS.pop(job_id, None)
+            return json_error("Could not prepare your cookies on the server.", 500)
+    threading.Thread(target=run_job, args=(job_id, url, media_type, fmt, is_playlist, cookie_path),
                      daemon=True).start()
     return jsonify(job_id=job_id)
 
